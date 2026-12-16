@@ -16,6 +16,8 @@ test.describe('every route', () => {
   test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop', 'routes run once, on the desktop project'));
   for (const [k, paths] of groups) {
     test(`${k} (${paths.length})`, async ({ page }) => {
+      // one test walks a whole section, so its budget is per route, not a flat 30 s: Cloud Me alone declares hundreds of routes
+      test.setTimeout(Math.max(30_000, paths.length * 2_000));
       await page.route('**/cloud-webapps/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>m</title>' }));
       for (const p of paths) {
         const r = await page.goto(`${D}/${p}`);
