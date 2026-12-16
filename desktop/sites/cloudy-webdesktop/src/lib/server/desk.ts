@@ -36,8 +36,8 @@ export const SUITE: Record<string, { title: string; src: string; icon: string }>
   'cloud-news/feed/feed/': { title: 'MyFeed', src: '/myfeed/', icon: 'rss_feed' },
   'cloud-notes/canvas/': { title: 'Canvas', src: '/tldraw/', icon: 'draw' },
   'cloud-notes/canvas/boards/': { title: 'Canvas', src: '/tldraw/', icon: 'draw' },
-  'cloud-me/health/culinary/': { title: 'Feed Yourself', src: '/myhealth-feedyourself/', icon: 'restaurant' },
-  'cloud-me/health/shop/': { title: 'Feed Yourself', src: '/myhealth-feedyourself/', icon: 'restaurant' },
+  'cloud-me/pers/trackers-top/trk-health/plan/culinary/': { title: 'Feed Yourself', src: '/myhealth-feedyourself/', icon: 'restaurant' },
+  'cloud-me/pers/trackers-top/trk-health/plan/shop/': { title: 'Feed Yourself', src: '/myhealth-feedyourself/', icon: 'restaurant' },
 };
 
 export type RailItem = { id: string; label: string; icon: string; href: string; selected: boolean };
