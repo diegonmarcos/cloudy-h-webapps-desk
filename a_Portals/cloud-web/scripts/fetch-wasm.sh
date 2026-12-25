@@ -14,7 +14,8 @@
 # index.html FAILS the run. `data` alone degrades to the committed copy when the network is
 # unavailable, so an offline local build still works.
 #
-# Needs: curl, jq, unzip. GH_TOKEN (optional) is the fallback when an anonymous fetch fails.
+# Each unzipped app also gets webapp-manifest.json and its offline worker c3-sw.js (#2359, scripts/webapp-manifest.py).
+# Needs: curl, jq, unzip, python3. GH_TOKEN (optional) is the fallback when an anonymous fetch fails.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -22,7 +23,7 @@ BJ="$HERE/build.json"
 DATA="$HERE/src/data/constellation-fleet.json"
 APPS="$HERE/dist/apps"
 
-for t in curl jq unzip; do
+for t in curl jq unzip python3; do
   command -v "$t" >/dev/null 2>&1 || { echo "fetch-wasm: $t is required" >&2; exit 2; }
 done
 
@@ -55,8 +56,8 @@ fetch_data() {
 fetch_apps() {
   [ -f "$DATA" ] || { echo "fetch-wasm: $DATA missing" >&2; exit 1; }
   mkdir -p "$APPS"
-  local n=0 slug asset zip have=()
-  while IFS=$'\t' read -r slug asset; do
+  local n=0 slug asset version zip have=() base commit published
+  while IFS=$'\t' read -r slug asset version; do
     [ -n "$slug" ] || continue
     zip="$(mktemp)"
     echo "fetch-wasm: $asset -> apps/$slug/"
@@ -73,9 +74,16 @@ fetch_apps() {
     unzip -q -o "$zip" -d "$APPS/$slug"
     rm -f "$zip"
     [ -f "$APPS/$slug/index.html" ] || { echo "fetch-wasm: $asset has no index.html" >&2; exit 1; }
+    # #2359 the build's commit (second line of the .source sidecar the ship stamps; else the zip's digest) and upload time
+    base="https://github.com/$REPO/releases/download/$TAG/$asset"
+    commit="$(curl -fsSL "$base.source" 2>/dev/null | sed -n 2p | grep -E '^[0-9a-f]{40}$' || true)"
+    [ -n "$commit" ] || commit="$(sha256sum "$APPS/$slug/index.html" | cut -c1-40)"
+    published="$(curl -fsSIL "$base" 2>/dev/null | tr -d '\r' | sed -n 's/^[Ll]ast-[Mm]odified: //p' | tail -1 || true)"
+    [ -z "$published" ] || published="$(date -u -d "$published" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)"
+    python3 -I "$HERE/scripts/webapp-manifest.py" "$APPS/$slug" "$slug" "$version" "$commit" "$published"
     have+=("$slug")
     n=$((n + 1))
-  done < <(jq -r '.apps[] | select((.assets.wasm // "") != "") | [(.label // .id), .assets.wasm] | @tsv' "$DATA")
+  done < <(jq -r '.apps[] | select((.assets.wasm // "") != "") | [(.label // .id), .assets.wasm, (.version_name // "")] | @tsv' "$DATA")
   printf '%s\n' "${have[@]:-}" | jq -R . | jq -s 'map(select(. != ""))' > "$APPS/available.json"
   echo "fetch-wasm: $n page(s) in dist/apps/ (apps/available.json lists them)"
 }

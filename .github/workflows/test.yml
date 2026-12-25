@@ -30,6 +30,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - name: Web-app manifest + offline worker of the Wasm pages (#2359)
+        run: bash ../a_Portals/cloud-web/scripts/test-webapp-manifest.sh
       - name: Fetch @cloudy/ui at the pin
         run: sh scripts/fetch-cloudy-ui.sh
       - name: Pin == cloudy-h-webapps-mob main
