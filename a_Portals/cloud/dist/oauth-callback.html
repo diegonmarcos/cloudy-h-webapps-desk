@@ -165,72 +165,12 @@
         <p id="message">Please wait while we complete the authentication.</p>
     </div>
 
+    <script src="fleet-session.js"></script>
     <script>
-        // OAuth callback handler
-        (async function() {
-            const params = new URLSearchParams(window.location.search);
-            const code = params.get('code');
-            const state = params.get('state');
-            const storedState = sessionStorage.getItem('oauth_state');
-
-            const spinner = document.getElementById('spinner');
-            const statusEl = document.getElementById('status');
-            const messageEl = document.getElementById('message');
-
-            function showError(msg) {
-                spinner.style.display = 'none';
-                statusEl.textContent = 'Authentication Failed';
-                statusEl.className = 'error';
-                messageEl.textContent = msg;
-            }
-
-            function showSuccess(username) {
-                spinner.style.display = 'none';
-                statusEl.textContent = 'Success!';
-                statusEl.className = 'success';
-                messageEl.textContent = `Welcome, ${username}! Redirecting...`;
-            }
-
-            // Validate state
-            if (!code) {
-                showError('No authorization code received.');
-                return;
-            }
-
-            if (state !== storedState) {
-                showError('Invalid state parameter. Please try again.');
-                return;
-            }
-
-            try {
-                // Exchange code for token via our API
-                const response = await fetch('http://34.55.55.234:5000/api/auth/github/callback', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ code })
-                });
-
-                const data = await response.json();
-
-                if (data.access_token && data.user) {
-                    // Store auth data
-                    localStorage.setItem('github_access_token', data.access_token);
-                    localStorage.setItem('github_user', JSON.stringify(data.user));
-
-                    showSuccess(data.user.login);
-
-                    // Redirect back to dashboard
-                    setTimeout(() => {
-                        window.location.href = '/cloud/';
-                    }, 1500);
-                } else {
-                    showError(data.error || 'Failed to complete authentication.');
-                }
-            } catch (error) {
-                showError('Network error. Please try again.');
-                console.error('OAuth error:', error);
-            }
-        })();
+        // #2373: this page was the callback of a deleted OAuth app. Sign-in lives in the fleet auth broker.
+        document.getElementById('status').textContent = 'Sign-in moved';
+        document.getElementById('message').textContent = 'Returning to the dashboard...';
+        window.location.replace('cloud_control.html');
     </script>
 </body>
 </html>
