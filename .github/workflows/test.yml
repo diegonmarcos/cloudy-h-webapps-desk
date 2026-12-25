@@ -42,6 +42,11 @@ jobs:
         with: { node-version: 22 }
       - name: Web-app manifest + offline worker of the Wasm pages (#2359)
         run: bash ../a_Portals/cloud-web/scripts/test-webapp-manifest.sh
+      - name: No CI file fetches GitHub raw, contents or jsDelivr by itself (#2443, with its mutants)
+        working-directory: .
+        run: |
+          python3 .github/scripts/cloud_ci_fetch.py --selftest
+          python3 .github/scripts/cloud_ci_fetch.py guard --root .
       - name: Pin bump guard + mutant (#2439)
         run: sh scripts/test-bump-pin.sh
       - name: Bump the pin to mob main (committed below only if every step passes)
