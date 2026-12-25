@@ -11,92 +11,84 @@ import { getDataMode } from './data-loader';
 const API_BASE = 'https://api.diegonmarcos.com/flask/api';
 const RUST_API = 'https://api.diegonmarcos.com/api';
 
-// GitHub OAuth2 constants
-const GITHUB_CLIENT_ID = 'Ov23liQPvqLvZgQQrI7C';
-const GITHUB_REDIRECT_URI = window.location.origin + '/cloud/oauth-callback.html';
-const GITHUB_ALLOWED_USERS = ['diegonmarcos'];
+// Sign-in is the fleet auth broker's (src/fleet-session.js): no OAuth of our own, no token in the page.
+type FleetUser = { login: string; avatar_url: string };
+declare global {
+    interface Window {
+        fleetSession: {
+            user: FleetUser | null;
+            load(): Promise<FleetUser | null>;
+            login(): void;
+            logout(): void;
+            backend(probeUrl: string): Promise<string | null>;
+        };
+    }
+}
 
-// Auth storage keys (matches backend cloud_dash.py)
-const AUTH_TOKEN_KEY = 'github_token';
-const AUTH_USER_KEY = 'github_user';
+const BACKEND_PROBES: Record<string, string> = {
+    [API_BASE]: `${API_BASE}/health`,
+    [RUST_API]: `${RUST_API}/health/declared`
+};
 
 /**
  * Check if user is authenticated
  */
 export function isAuthenticated(): boolean {
-    return !!localStorage.getItem(AUTH_TOKEN_KEY);
+    return !!getCurrentUser();
 }
 
 /**
  * Get current user info
  */
-export function getCurrentUser(): { login: string; avatar_url: string } | null {
-    const userData = localStorage.getItem(AUTH_USER_KEY);
-    if (!userData) return null;
-    try {
-        return JSON.parse(userData);
-    } catch {
-        return null;
-    }
+export function getCurrentUser(): FleetUser | null {
+    return window.fleetSession?.user ?? null;
 }
 
 /**
- * Get access token
- */
-function getAccessToken(): string | null {
-    return localStorage.getItem(AUTH_TOKEN_KEY);
-}
-
-/**
- * Check if user is authorized (authenticated + in allowed list)
+ * Check if user is authorized: the broker only answers for an identity on the fleet's owner allowlist
  */
 export function isAuthorized(): boolean {
-    const user = getCurrentUser();
-    return user !== null && GITHUB_ALLOWED_USERS.includes(user.login);
+    return isAuthenticated();
 }
 
 /**
- * Initiate GitHub OAuth2 login
+ * Sign in through the auth broker
  */
 export function initiateLogin(): void {
-    const state = Math.random().toString(36).substring(2);
-    sessionStorage.setItem('oauth_state', state);
-
-    const authUrl = `https://github.com/login/oauth/authorize?client_id=${GITHUB_CLIENT_ID}&redirect_uri=${encodeURIComponent(GITHUB_REDIRECT_URI)}&scope=read:user&state=${state}`;
-    window.location.href = authUrl;
+    window.fleetSession.login();
 }
 
 /**
- * Logout and clear auth data
+ * Sign out through the auth broker
  */
 export function logout(): void {
-    localStorage.removeItem(AUTH_TOKEN_KEY);
-    localStorage.removeItem(AUTH_USER_KEY);
-    document.dispatchEvent(new CustomEvent('auth-changed'));
-    showNotification('Logged out');
+    window.fleetSession.logout();
 }
 
 /**
  * Make authenticated API request
  */
 async function apiRequest(endpoint: string, options: RequestInit = {}, base: string = API_BASE): Promise<Response> {
-    const token = getAccessToken();
-    if (!token) {
-        console.error('[AdminActions] apiRequest: no token');
+    if (!isAuthorized()) {
+        console.error('[AdminActions] apiRequest: not signed in');
         throw new Error('Not authenticated');
+    }
+    const unavailable = await window.fleetSession.backend(BACKEND_PROBES[base]);
+    if (unavailable) {
+        throw new Error(unavailable);
     }
 
     const url = `${base}${endpoint}`;
     console.log(`[AdminActions] apiRequest: ${options.method || 'GET'} ${url}`);
 
     const headers = {
-        'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json',
         ...options.headers
     };
 
     const response = await fetch(url, {
         ...options,
+        credentials: 'include',
         headers
     });
     console.log(`[AdminActions] apiRequest response: ${response.status} ${response.statusText}`);
@@ -211,7 +203,7 @@ export async function updateContainer(vmId: string, container: string): Promise<
 export async function getContainerLogs(vmId: string, container: string, lines: number = 100): Promise<string | null> {
     try {
         // Logs endpoint doesn't require auth
-        const response = await fetch(`${API_BASE}/admin/vms/${vmId}/containers/${container}/logs?lines=${lines}`);
+        const response = await fetch(`${API_BASE}/admin/vms/${vmId}/containers/${container}/logs?lines=${lines}`, { credentials: 'include' });
         const data = await response.json();
 
         if (response.ok) {
@@ -464,7 +456,28 @@ export function initAdminActions(): void {
     // Initialize Flex server controls
     initFlexServerControls();
 
-    console.log('[AdminActions] Initialized, authorized:', isAuthorized());
+    window.fleetSession?.load().then(async () => {
+        document.dispatchEvent(new CustomEvent('auth-changed'));
+        console.log('[AdminActions] Initialized, authorized:', isAuthorized());
+        await applyBackendState();
+    });
+}
+
+/**
+ * Flex controls show their real state: disabled, with the reason, while no backend answers
+ */
+async function applyBackendState(): Promise<void> {
+    const buttons = ['flex-start', 'flex-stop', 'flex-reset']
+        .map(id => document.getElementById(id) as HTMLButtonElement | null)
+        .filter((b): b is HTMLButtonElement => !!b);
+    if (!buttons.length) return;
+    const unavailable = await window.fleetSession.backend(BACKEND_PROBES[RUST_API]);
+    if (!unavailable) return;
+    buttons.forEach(b => {
+        b.disabled = true;
+        b.title = unavailable;
+    });
+    updateFlexIndicator('unknown', unavailable);
 }
 
 // ============================================

@@ -3458,14 +3458,13 @@
         if (typeof WEB !== 'undefined') window.WEB_DATA = WEB;
     </script>
 
+    <script src="fleet-session.js"></script>
     <script>
         // =================================================================
         // CONFIGURATION
         // =================================================================
         const apiUrl = 'https://api.diegonmarcos.com/flask/api';
         const rustUrl = 'https://api.diegonmarcos.com/api';
-        const GITHUB_CLIENT_ID = 'Ov23liOg9JhezyYUCHmS';
-        const GITHUB_REDIRECT_URI = window.location.href.split('?')[0];
 
         // =================================================================
         // STATE
@@ -3855,54 +3854,60 @@
 
 
         // =================================================================
-        // GitHub OAuth Functions
+        // Sign-in: the fleet auth broker (fleet-session.js). No OAuth of our own, no token in the page.
         // =================================================================
-        function handleGitHubLogin() {
-            if (isLoggedIn) {
-                // Logout
-                logout();
-            } else {
-                // Login - redirect to GitHub OAuth
-                const authUrl = `https://github.com/login/oauth/authorize?client_id=${GITHUB_CLIENT_ID}&redirect_uri=${encodeURIComponent(GITHUB_REDIRECT_URI)}&scope=read:user`;
-                window.location.href = authUrl;
-            }
-        }
-
-        function logout() {
-            isLoggedIn = false;
-            githubUser = null;
-            localStorage.removeItem('github_token');
-            localStorage.removeItem('github_user');
-            updateLoginUI();
-            updateRebootButtons();
-        }
-
-        function updateLoginUI() {
-            const btn = document.getElementById('github-login-btn');
-            const text = document.getElementById('github-login-text');
-
-            if (isLoggedIn && githubUser) {
-                btn.classList.add('logged-in');
-                btn.innerHTML = `
-                    <img src="${githubUser.avatar_url}" alt="" class="user-avatar">
-                    <span>${githubUser.login}</span>
-                    <button class="logout-btn" onclick="event.stopPropagation(); logout();">Logout</button>
-                `;
-            } else {
-                btn.classList.remove('logged-in');
-                btn.innerHTML = `
+        let backendReason = null;
+        const LOGIN_HTML = `
                     <svg viewBox="0 0 24 24" fill="currentColor">
                         <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/>
                     </svg>
                     <span>Login</span>
                 `;
+
+        function handleGitHubLogin() {
+            if (isLoggedIn) {
+                logout();
+            } else {
+                window.fleetSession.login();
+            }
+        }
+
+        function logout() {
+            window.fleetSession.logout();
+        }
+
+        function updateLoginUI() {
+            const btn = document.getElementById('github-login-btn');
+
+            if (isLoggedIn && githubUser) {
+                btn.classList.add('logged-in');
+                btn.title = `Signed in as ${githubUser.login}`;
+                btn.textContent = '';
+                if (githubUser.avatar_url) {
+                    const img = document.createElement('img');
+                    img.src = githubUser.avatar_url;
+                    img.alt = '';
+                    img.className = 'user-avatar';
+                    btn.appendChild(img);
+                }
+                const name = document.createElement('span');
+                name.textContent = githubUser.login;
+                const out = document.createElement('button');
+                out.className = 'logout-btn';
+                out.textContent = 'Logout';
+                out.addEventListener('click', (e) => { e.stopPropagation(); logout(); });
+                btn.append(name, out);
+            } else {
+                btn.classList.remove('logged-in');
+                btn.title = 'Login with GitHub';
+                btn.innerHTML = LOGIN_HTML;
             }
         }
 
         function updateRebootButtons() {
             const buttons = document.querySelectorAll('.reboot-btn');
             buttons.forEach(btn => {
-                if (isLoggedIn) {
+                if (isLoggedIn && !backendReason) {
                     btn.disabled = false;
                     btn.classList.add('enabled');
                 } else {
@@ -3912,47 +3917,58 @@
             });
         }
 
-        async function handleOAuthCallback() {
-            // Check for error in URL
-            const urlParams = new URLSearchParams(window.location.search);
-            const error = urlParams.get('error');
+        // Privileged controls show their real state: disabled, with the reason, while no backend answers.
+        const ADMIN_CONTROLS = '.reboot-btn, [onclick^="resetVM"], [onclick^="shutdownVM"], [onclick^="restartContainer"], [onclick^="killService"], #wake-dev-btn';
 
-            if (error) {
-                window.history.replaceState({}, document.title, window.location.pathname);
-                alert('GitHub login failed: ' + error);
-                return;
-            }
-
-            // The backend callback already stored token in localStorage via JavaScript redirect
-            // Just clean up the URL if there's a code param (shouldn't happen but just in case)
-            const code = urlParams.get('code');
-            if (code) {
-                window.history.replaceState({}, document.title, window.location.pathname);
-            }
+        function applyBackendState() {
+            if (!backendReason) return;
+            document.querySelectorAll(ADMIN_CONTROLS).forEach(btn => {
+                btn.disabled = true;
+                btn.classList.remove('enabled');
+                btn.title = backendReason;
+            });
         }
 
-        function checkExistingLogin() {
-            const token = localStorage.getItem('github_token');
-            const user = localStorage.getItem('github_user');
+        function adminReady(verb) {
+            if (!isLoggedIn) {
+                alert(`Please sign in with GitHub to ${verb}`);
+                return false;
+            }
+            if (backendReason) {
+                alert(backendReason);
+                return false;
+            }
+            return true;
+        }
 
-            if (token && user) {
-                try {
-                    githubUser = JSON.parse(user);
-                    isLoggedIn = true;
-                    updateLoginUI();
-                    updateRebootButtons();
-                } catch (e) {
-                    logout();
+        async function checkExistingLogin() {
+            const btn = document.getElementById('github-login-btn');
+            btn.addEventListener('click', handleGitHubLogin);
+            btn.addEventListener('keydown', (e) => { if (e.target === btn && (e.key === 'Enter' || e.key === ' ')) handleGitHubLogin(); });
+            updateLoginUI();
+            updateRebootButtons();
+
+            githubUser = await window.fleetSession.load();
+            isLoggedIn = !!githubUser;
+            updateLoginUI();
+
+            backendReason = await window.fleetSession.backend(`${rustUrl}/health/declared`);
+            updateRebootButtons();
+            if (backendReason) {
+                applyBackendState();
+                new MutationObserver(applyBackendState).observe(document.body, { childList: true, subtree: true });
+                const statusEl = document.getElementById('dev-server-status');
+                if (statusEl) {
+                    statusEl.className = 'live-status';
+                    statusEl.title = backendReason;
+                    document.getElementById('dev-server-status-text').textContent = 'Unknown (no backend)';
                 }
             }
         }
 
         // Reboot VM function
         async function rebootVM(vmId) {
-            if (!isLoggedIn) {
-                alert('Please login with GitHub to reboot VMs');
-                return;
-            }
+            if (!adminReady('reboot VMs')) return;
 
             const btn = document.querySelector(`[data-vm-reboot="${vmId}"]`);
             if (!btn || btn.classList.contains('loading')) return;
@@ -3963,11 +3979,10 @@
             btn.disabled = true;
 
             try {
-                const token = localStorage.getItem('github_token');
                 const response = await fetch(`${rustUrl}/vms/${vmId}/reset`, {
                     method: 'POST',
+                    credentials: 'include',
                     headers: {
-                        'Authorization': `Bearer ${token}`,
                         'Content-Type': 'application/json'
                     }
                 });
@@ -4006,10 +4021,7 @@
 
         // Reset VM function (reboot if running, start if stopped)
         async function resetVM(vmId) {
-            if (!isLoggedIn) {
-                alert('Please login with GitHub to reset VMs');
-                return;
-            }
+            if (!adminReady('reset VMs')) return;
 
             const btn = document.querySelector(`[data-vm-reset="${vmId}"]`);
             if (!btn || btn.classList.contains('loading')) return;
@@ -4019,11 +4031,10 @@
             btn.classList.add('loading');
 
             try {
-                const token = localStorage.getItem('github_token');
                 const response = await fetch(`${rustUrl}/vms/${vmId}/reset`, {
                     method: 'POST',
+                    credentials: 'include',
                     headers: {
-                        'Authorization': `Bearer ${token}`,
                         'Content-Type': 'application/json'
                     }
                 });
@@ -4052,10 +4063,7 @@
 
         // Shutdown VM function (stop VM)
         async function shutdownVM(vmId) {
-            if (!isLoggedIn) {
-                alert('Please login with GitHub to shutdown VMs');
-                return;
-            }
+            if (!adminReady('shutdown VMs')) return;
 
             const btn = document.querySelector(`[onclick*="shutdownVM('${vmId}')"]`);
             if (!btn || btn.classList.contains('loading')) return;
@@ -4065,11 +4073,10 @@
             btn.classList.add('loading');
 
             try {
-                const token = localStorage.getItem('github_token');
                 const response = await fetch(`${rustUrl}/vms/${vmId}/stop`, {
                     method: 'POST',
+                    credentials: 'include',
                     headers: {
-                        'Authorization': `Bearer ${token}`,
                         'Content-Type': 'application/json'
                     }
                 });
@@ -4095,10 +4102,7 @@
 
         // Restart container function
         async function restartContainer(vmId, containerName) {
-            if (!isLoggedIn) {
-                alert('Please login with GitHub to restart containers');
-                return;
-            }
+            if (!adminReady('restart containers')) return;
 
             const btn = event.target.closest('.vm-action-btn');
             if (!btn || btn.classList.contains('loading')) return;
@@ -4108,11 +4112,10 @@
             btn.classList.add('loading');
 
             try {
-                const token = localStorage.getItem('github_token');
                 const response = await fetch(`${rustUrl}/vms/${vmId}/containers/${containerName}/restart`, {
                     method: 'POST',
+                    credentials: 'include',
                     headers: {
-                        'Authorization': `Bearer ${token}`,
                         'Content-Type': 'application/json'
                     }
                 });
@@ -4199,6 +4202,8 @@
         }
 
         async function wakeDevServer() {
+            if (!adminReady('wake the server')) return;
+
             const wakeBtn = document.getElementById('wake-dev-btn');
             const statusEl = document.getElementById('dev-server-status');
             const textEl = document.getElementById('dev-server-status-text');
@@ -4209,12 +4214,11 @@
             textEl.textContent = 'Starting VM...';
 
             try {
-                const token = localStorage.getItem('github_token');
                 const headers = { 'Content-Type': 'application/json' };
-                if (token) headers['Authorization'] = `Bearer ${token}`;
 
                 const resp = await fetch(`${rustUrl}/vms/${WAKE_VM_ID}/start`, {
                     method: 'POST',
+                    credentials: 'include',
                     headers: headers
                 });
                 const data = await resp.json();
@@ -4975,22 +4979,17 @@
         }
 
         async function killService(serviceId) {
-            const isLoggedIn = localStorage.getItem('github_token');
-            if (!isLoggedIn) {
-                alert('Please login to kill services');
-                return;
-            }
+            if (!adminReady('kill services')) return;
 
             if (!confirm(`Are you sure you want to kill ${serviceId}? This will stop the container.`)) {
                 return;
             }
 
             try {
-                const token = localStorage.getItem('github_token');
                 const response = await fetch(`${rustUrl}/services/${serviceId}/stop`, {
                     method: 'POST',
+                    credentials: 'include',
                     headers: {
-                        'Authorization': `Bearer ${token}`,
                         'Content-Type': 'application/json'
                     }
                 });
@@ -6456,7 +6455,6 @@
         // Initialize
         document.addEventListener('DOMContentLoaded', async () => {
             checkExistingLogin();
-            handleOAuthCallback();
             initRebootButtons();
 
             // Render tables from CONFIG/INFRASTRUCTURE FIRST (before initTabs which may switch tabs)
@@ -6507,6 +6505,12 @@
                 Refresh
             </button>
             <div class="auth-buttons">
+                <div id="github-login-btn" class="github-login-btn" role="button" tabindex="0" title="Login with GitHub">
+                    <svg viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/>
+                    </svg>
+                    <span>Login</span>
+                </div>
                 <a href="https://auth.diegonmarcos.com/oauth2/start?rd=https://cloud.diegonmarcos.com/cloud_dash.html" class="github-login-btn" title="Login with GitHub SSO">
                     <svg viewBox="0 0 24 24" fill="currentColor">
                         <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/>
