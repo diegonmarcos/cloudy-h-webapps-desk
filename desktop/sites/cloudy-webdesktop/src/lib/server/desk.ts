@@ -16,7 +16,7 @@ type Page = { id: string; label?: string; icon?: string; hidden?: boolean; pages
 type Section = { id: string; label: string; icon?: string; pages?: Page[]; tile_groups?: { title: string; tiles: Tile[] }[] };
 type Tile = { id?: string; label?: string; icon?: string; target?: string; separator?: boolean };
 type App = { id: string; name: string; label: string; icon: string | null; kind: string; sections: Section[] };
-type Route = { path: string; kind: string; section?: string; app?: string; page?: string[] };
+type Route = { path: string; kind: string; section?: string; app?: string; page?: string[]; label?: string };
 
 const SA = nav.superapp as unknown as { bottom_nav: string[]; sections: Section[] };
 const APPS = nav.apps as unknown as App[];
@@ -36,8 +36,8 @@ export const SUITE: Record<string, { title: string; src: string; icon: string }>
   'cloud-news/feed/feed/': { title: 'MyFeed', src: '/myfeed/', icon: 'rss_feed' },
   'cloud-notes/canvas/': { title: 'Canvas', src: '/tldraw/', icon: 'draw' },
   'cloud-notes/canvas/boards/': { title: 'Canvas', src: '/tldraw/', icon: 'draw' },
-  'cloud-me/pers/trackers-top/trk-health/plan/culinary/': { title: 'Feed Yourself', src: '/myhealth-feedyourself/', icon: 'restaurant' },
-  'cloud-me/pers/trackers-top/trk-health/plan/shop/': { title: 'Feed Yourself', src: '/myhealth-feedyourself/', icon: 'restaurant' },
+  'cloud-me/pers/trk-health/plan/culinary/': { title: 'Feed Yourself', src: '/myhealth-feedyourself/', icon: 'restaurant' },
+  'cloud-me/pers/trk-health/plan/shop/': { title: 'Feed Yourself', src: '/myhealth-feedyourself/', icon: 'restaurant' },
 };
 
 export type RailItem = { id: string; label: string; icon: string; href: string; selected: boolean };
@@ -98,7 +98,7 @@ export function deskView(path: string): DeskView | null {
   for (const i of items) if (path.startsWith(i.id)) crumbs.push({ label: i.label, href: i.id === path ? null : i.href });
   // a hidden page is not in the tree: its own label still ends the trail
   const last = crumbs[crumbs.length - 1];
-  if (r.page?.length && last.href !== null) crumbs.push({ label: r.page[r.page.length - 1], href: null });
+  if (r.page?.length && last.href !== null) crumbs.push({ label: r.label ?? r.page[r.page.length - 1], href: null });
   let content: Content;
   if (r.kind === 'home') {
     const cloud = SA.sections.find((s) => s.id === 'cloud');
