@@ -1,5 +1,5 @@
 {
-  "title": "cloudy-h-webapps-desk (renamed from front-suite, cloud-webapps-2, cloud-h-webapps-2 and cloudy-h-webapps-2; the desktop site is published at /cloud-desktop/)",
+  "title": "cloudy-h-webapps-desk (renamed from front-suite, cloud-webapps-2, cloud-h-webapps-2 and cloudy-h-webapps-2; the hand-made desktop site and portals are deleted, #2456; /cloud-desktop/ URLs redirect)",
   "intro": "Sources of the `c_Suite` group (movies, music, myfeed moved in from CG-circus, #1204) split from diegonmarcos/front-projects (#1072, which itself was split from diegonmarcos.github.io). Paths mirror the original layout (`c_Suite/...` at the repo root). The Pages workflow of diegonmarcos.github.io checks this repo out over its workspace and publishes it.\nHistory stays in diegonmarcos.github.io (snapshot copy). `SPLIT-PATHS.txt` lists the overlaid paths.",
   "sections": []
 }

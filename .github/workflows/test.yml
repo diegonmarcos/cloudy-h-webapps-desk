@@ -1,11 +1,6 @@
-# cloudy-h-webapps-desk CI (#1321): the desktop site. Builds run here only (owner rule: no local npm).
-#  pin   : @cloudy/ui at cloudy-ui.pin (cloudy-h-webapps-mob) == the package on its main (shared version pin check)
-#  unit  : Vitest (the desktop view model)
-#  build : sites/cloudy-webdesktop (adapter-static, base /cloud-desktop) -> dist; every routes.json path prerendered
-#  e2e   : Playwright desktop 1440x900 + laptop 1280x800 against the dists laid out as Pages serves them
-#  dist  : committed back on a push to main when it differs (the Pages deploy maps it, it does not rebuild)
-# This repo's .github was a link to the deployer's (0_deployer); the Pages repo excludes /.github when it overlays this
-# repo, so only this workflow lives here.
+# cloudy-h-webapps-desk CI. #2456 (owner order 2026-12-26): the hand-made web apps (the desktop site, the cloud and cloud-superapp portals) are
+# deleted; their published URLs are redirected by cloudy-h-webapps-mob scripts/gen-redirects.mjs. What is left to check: a_Portals/cloud-web,
+# which publishes the generated wasm pages, and the fleet guards.
 name: test
 on:
   push:
@@ -13,94 +8,35 @@ on:
   pull_request:
   schedule:
     - cron: '41 5 * * *'
-  repository_dispatch:
-    types: [cloudy-ui-bump]   # #2439: cloudy-h-webapps-mob bump-desk.yml, after a packages/cloudy-ui change
   workflow_dispatch:
-    inputs:
-      bump:
-        description: 'bump the @cloudy/ui pin to mob main, test, and push it if green'
-        type: boolean
-        default: false
 permissions:
-  contents: write
-  actions: write
+  contents: read
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: false
-defaults:
-  run:
-    working-directory: desktop   # the workspace lives under desktop/: the Pages repo overlays this repo's root
 jobs:
   test:
-    runs-on: ubuntu-24.04  # Playwright 1.56.1 (same pin as the Pages repo) does not support 26.04
-    timeout-minutes: 30
-    env:
-      BUMP: ${{ github.event_name == 'repository_dispatch' || inputs.bump == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+      - name: No hand-made app page is back (#2456)
+        run: |
+          set -e
+          for p in desktop a_Portals/cloud a_Portals/cloud-superapp; do
+            [ ! -e "$p" ] || { echo "::error::$p (a hand-made web app) is back"; exit 1; }
+          done
       - name: Web-app manifest + offline worker of the Wasm pages (#2359)
-        run: bash ../a_Portals/cloud-web/scripts/test-webapp-manifest.sh
+        run: bash a_Portals/cloud-web/scripts/test-webapp-manifest.sh
       - name: No CI file fetches GitHub raw, contents or jsDelivr by itself (#2443, with its mutants)
-        working-directory: .
         run: |
           python3 .github/scripts/cloud_ci_fetch.py --selftest
           python3 .github/scripts/cloud_ci_fetch.py guard --root .
-      - name: Pin bump guard + mutant (#2439)
-        run: sh scripts/test-bump-pin.sh
-      - name: Bump the pin to mob main (committed below only if every step passes)
-        if: env.BUMP == 'true'
-        run: sh scripts/bump-pin.sh
-      - name: Fetch @cloudy/ui at the pin
-        run: sh scripts/fetch-cloudy-ui.sh
-      - name: Pin == cloudy-h-webapps-mob main
-        run: sh scripts/check-pin.sh
-      - name: Install
-        run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
-      - name: Unit (Vitest)
-        run: npm run sync -w sites/cloudy-webdesktop && npx vitest run
-      - name: Build
-        run: npm run build
-      - name: Every routes.json path prerendered
-        run: node scripts/test-routes.mjs
-      - name: Playwright + Chromium
-        run: npx playwright install --with-deps chromium
-      - name: E2E desktop + laptop
-        run: npx playwright test -c tests/playwright.config.ts
-      - name: Upload screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: screenshots
-          path: |
-            desktop/tests/results/shots
-            desktop/tests/results/report
-          if-no-files-found: ignore
-          retention-days: 14
-      - name: Commit the fresh dist back (push to main, or a tested pin bump)
-        if: (github.event_name == 'push' || env.BUMP == 'true') && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: One GitHub OAuth app (fleet-signin), no page token or redirect of its own (#2373, with its mutants)
         run: |
-          git fetch -q origin main
-          if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
-            # a newer push run commits its own dist, but never the bump: ask for it again on the new main
-            if [ "$BUMP" = true ]; then gh workflow run test.yml -f bump=true; fi
-            echo "main moved past ${GITHUB_SHA::9}"; exit 0
-          fi
-          git add sites/cloudy-webdesktop/dist package-lock.json cloudy-ui.pin   # paths relative to desktop/
-          if git diff --cached --quiet; then echo "dist current"; exit 0; fi
-          git diff --cached --stat | tail -3
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          msg="auto: rebuild dist from ${GITHUB_SHA::9}"
-          if [ "$BUMP" = true ]; then msg="auto: bump @cloudy/ui pin to mob $(cut -c1-9 cloudy-ui.pin), tests green"; fi
-          git commit -q -m "$msg [skip ci]"
-          git pull --rebase origin main
-          git push origin HEAD:main
-      - name: Report a failed pin bump
-        if: failure() && env.BUMP == 'true'
-        env:
-          MOB_SHA: ${{ github.event.client_payload.sha }}
-        run: echo "::error::@cloudy/ui pin bump to cloudy-h-webapps-mob $(cat cloudy-ui.pin) (dispatched for ${MOB_SHA:-a manual run}) failed desk's tests; the pin on main is unchanged"
+          set -e
+          for r in cloudy-h-webapps-mob cloudy-u-containers cloudy-u-android; do
+            git clone -q --depth 1 "https://github.com/diegonmarcos/$r" "$RUNNER_TEMP/$r"
+          done
+          python3 .github/scripts/test-fleet-signin-guard.py "web:$PWD" "web:$RUNNER_TEMP/cloudy-h-webapps-mob" \
+            "$RUNNER_TEMP/cloudy-u-containers" "$RUNNER_TEMP/cloudy-u-android"
