@@ -1,0 +1,6 @@
+{
+ "_doc": "MIRRORED slice of cloudy-u-android 1_cicd/src/data/ci-fetch-baseline.json (#2450). Only shrinks; edit the source and sync.",
+ "files": {
+  "a_Portals/cloud-web/scripts/fetch-wasm.sh": 4
+ }
+}
