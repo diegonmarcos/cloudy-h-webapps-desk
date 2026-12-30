@@ -63,7 +63,8 @@
     "fleet_manifest": "aa_cloud-superapp/data/constellation-fleet.json",
     "_doc_static_apps": "#2500 apps whose web build is a static web tree (cloudy-u-android build.json web.static_dir), zipped by static-web.yml onto the same release: no fleet row carries assets.wasm for them, so they are named here and unzipped into dist/apps/<slug>/ like the rest.",
     "static_apps": [
-      {"slug": "cg-zirkusverse", "asset": "CG-Zirkusverse.wasm.zip"}
+      {"slug": "cg-zirkusverse", "asset": "CG-Zirkusverse.wasm.zip"},
+      {"slug": "cloud-media-center", "asset": "Cloud-Media-Center.wasm.zip"}
     ]
   }
 }
