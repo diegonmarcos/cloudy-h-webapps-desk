@@ -60,6 +60,10 @@
     "_doc": "#876 where the pages come from: every constellation-fleet.json row with assets.wasm (a Cloud-<App>.wasm.zip on the rolling release of `repo`) is unzipped by scripts/fetch-wasm.sh into dist/apps/<row label>/, and its tile opens apps/<label>/index.html in an iframe. Refreshed when cloud-u-android's ship-<app>-wasm workflow sends repository_dispatch cloud-web-refresh (ship.yml).",
     "repo": "diegonmarcos/cloudy-u-android",
     "release_tag": "latest",
-    "fleet_manifest": "aa_cloud-superapp/data/constellation-fleet.json"
+    "fleet_manifest": "aa_cloud-superapp/data/constellation-fleet.json",
+    "_doc_static_apps": "#2500 apps whose web build is a static web tree (cloudy-u-android build.json web.static_dir), zipped by static-web.yml onto the same release: no fleet row carries assets.wasm for them, so they are named here and unzipped into dist/apps/<slug>/ like the rest.",
+    "static_apps": [
+      {"slug": "cg-zirkusverse", "asset": "CG-Zirkusverse.wasm.zip"}
+    ]
   }
 }

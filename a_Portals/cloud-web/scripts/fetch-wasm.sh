@@ -83,7 +83,8 @@ fetch_apps() {
     python3 -I "$HERE/scripts/webapp-manifest.py" "$APPS/$slug" "$slug" "$version" "$commit" "$published"
     have+=("$slug")
     n=$((n + 1))
-  done < <(jq -r '.apps[] | select((.assets.wasm // "") != "") | [(.label // .id), .assets.wasm, (.version_name // "")] | @tsv' "$DATA")
+  done < <(jq -r '.apps[] | select((.assets.wasm // "") != "") | [(.label // .id), .assets.wasm, (.version_name // "")] | @tsv' "$DATA"
+           jq -r '.wasm.static_apps // [] | .[] | [.slug, .asset, ""] | @tsv' "$BJ")
   printf '%s\n' "${have[@]:-}" | jq -R . | jq -s 'map(select(. != ""))' > "$APPS/available.json"
   echo "fetch-wasm: $n page(s) in dist/apps/ (apps/available.json lists them)"
 }
